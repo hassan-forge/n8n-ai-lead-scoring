@@ -59,7 +59,7 @@ You need n8n (Cloud or self hosted), an OpenAI API key, and a Google account for
 6. Send the five sample leads and watch them arrive in the sheet:
 
    ```bash
-   ./scripts/send-test-leads.sh https://YOUR-N8N-HOST/webhook/new-lead
+   bash scripts/send-test-leads.sh https://YOUR-N8N-HOST/webhook/new-lead
    ```
 
 ## Customize
@@ -74,7 +74,7 @@ You need n8n (Cloud or self hosted), an OpenAI API key, and a Google account for
 
 ```bash
 node --test             # 17 offline tests, no n8n or API key needed
-./tests/e2e/run.sh      # end to end run in a throwaway n8n with a mock OpenAI API
+bash tests/e2e/run.sh   # end to end run in a throwaway n8n with a mock OpenAI API
 ```
 
 The offline tests check the workflow structure, run the Code nodes against the sample leads, and feed the parser
