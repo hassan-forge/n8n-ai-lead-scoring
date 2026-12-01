@@ -3,7 +3,7 @@
 # one per second, so you can watch the workflow run in n8n.
 #
 # Usage:
-#   ./scripts/send-test-leads.sh https://YOUR-N8N-HOST/webhook/new-lead
+#   bash scripts/send-test-leads.sh https://YOUR-N8N-HOST/webhook/new-lead
 set -euo pipefail
 
 URL="${1:?Pass your webhook URL, for example https://you.app.n8n.cloud/webhook/new-lead}"
