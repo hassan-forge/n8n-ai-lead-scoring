@@ -1,0 +1,358 @@
+{
+  "name": "AI lead scoring: score, save and alert",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Setup in 5 minutes\n1. Open **Config** and fill in your business, your hot lead rules, the alert email and the Google Sheet link.\n2. Add your OpenAI credential to **Score lead with AI**.\n3. Connect Google Sheets and Gmail. The sheet needs a header row: received_at, name, email, company, phone, source, message, score, label, reason.\n4. Publish the workflow and send your form to the production webhook URL of **New lead**.\n\nLeads that the AI could not score are saved with the label **review**, so nothing is lost.",
+        "height": 300,
+        "width": 520,
+        "color": 4
+      },
+      "id": "cd020462-1d00-4107-ad63-ea9711ccc898",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "3bb4779d-8dfb-4d4e-aa80-515f03381947",
+      "name": "New lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "b9acf427-d22b-466a-a734-df88d3c9be74"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "015c79a0-b133-4916-ab1f-be5d5cd6437a",
+              "name": "business_name",
+              "value": "Your company",
+              "type": "string"
+            },
+            {
+              "id": "11266d98-17b8-4a92-a9a5-f26acc9a99d8",
+              "name": "business_description",
+              "value": "What you sell and who your best customers are. Example: AI chatbots for dental clinics in the US.",
+              "type": "string"
+            },
+            {
+              "id": "b897402d-ed5c-400d-a9b6-158324087199",
+              "name": "hot_lead_rules",
+              "value": "Clear need for what we sell, a budget or approval, wants to start within 30 days, is the owner or decision maker.",
+              "type": "string"
+            },
+            {
+              "id": "bb4ec40a-55c5-415b-afac-8631ea52241e",
+              "name": "hot_threshold",
+              "value": 70,
+              "type": "number"
+            },
+            {
+              "id": "59e7ab4d-4b3e-45f9-abe7-4a78a2db9373",
+              "name": "warm_threshold",
+              "value": 40,
+              "type": "number"
+            },
+            {
+              "id": "ee1af74e-c29a-4cfe-a852-2194782a8ae0",
+              "name": "alert_email",
+              "value": "you@yourcompany.com",
+              "type": "string"
+            },
+            {
+              "id": "5bcedbd1-c1e9-44ab-af61-98551595111b",
+              "name": "sheet_url",
+              "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit",
+              "type": "string"
+            },
+            {
+              "id": "51918bcf-3d2e-4793-af18-4f48cfa79aa4",
+              "name": "sheet_tab",
+              "value": "Leads",
+              "type": "string"
+            },
+            {
+              "id": "462167d1-266a-48c9-aab5-8bc5be5b8825",
+              "name": "openai_model",
+              "value": "gpt-6-luna",
+              "type": "string"
+            },
+            {
+              "id": "e200e36b-f2ff-4754-a580-5e53668f8040",
+              "name": "reasoning_effort",
+              "value": "low",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "b2f47c78-f57e-45e6-a0cd-7a1f21ea6eb2",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns whatever the form sent into one clean lead with the same fields every time.\n// Works with JSON bodies and common form plugins (Webflow, WordPress, Typeform webhooks).\nconst pick = (obj, keys) => {\n  for (const key of keys) {\n    const value = obj?.[key];\n    if (value !== undefined && value !== null && String(value).trim() !== '') {\n      return String(value).trim();\n    }\n  }\n  return '';\n};\n\nreturn $input.all().map((item) => {\n  const body = item.json.body && typeof item.json.body === 'object' ? item.json.body : item.json;\n  const lead = {\n    received_at: new Date().toISOString(),\n    name: pick(body, ['name', 'full_name', 'fullName', 'your-name', 'first_name']),\n    email: pick(body, ['email', 'email_address', 'your-email']).toLowerCase(),\n    company: pick(body, ['company', 'company_name', 'organization', 'business']),\n    phone: pick(body, ['phone', 'phone_number', 'tel', 'mobile']),\n    message: pick(body, ['message', 'details', 'notes', 'comments', 'your-message']).slice(0, 4000),\n    budget: pick(body, ['budget']),\n    timeline: pick(body, ['timeline', 'start_date', 'when']),\n    source: pick(body, ['source', 'utm_source', 'form_name']) || 'website form',\n  };\n  lead.has_contact = Boolean(lead.email || lead.phone);\n  return { json: lead };\n});\n"
+      },
+      "id": "5debbd56-72a1-4bb8-aeea-cef2d92ff50b",
+      "name": "Normalize lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds the OpenAI request that scores the lead. Edit your rules in the Config node, not here.\nconst config = $('Config').first().json;\nconst threshold = Number(config.hot_threshold) || 70;\nconst warm = Number(config.warm_threshold) || 40;\n\nconst system = [\n  `You score inbound sales leads for ${config.business_name}.`,\n  `What the business sells and who it serves: ${config.business_description}`,\n  `A lead is hot when it matches these rules: ${config.hot_lead_rules}`,\n  `Give a score from 0 to 100. ${threshold} or more means hot. ${warm} to ${threshold - 1} means warm. Under ${warm} means cold.`,\n  'Use only facts written in the lead. Do not guess a budget or timeline that is not there.',\n  'Spam, job seekers, sales pitches and empty messages score under 15.',\n  'The reason is one short sentence a sales person can act on.',\n].join('\\n');\n\nconst schema = {\n  type: 'object',\n  additionalProperties: false,\n  required: ['score', 'label', 'reason'],\n  properties: {\n    score: { type: 'integer' },\n    label: { type: 'string', enum: ['hot', 'warm', 'cold'] },\n    reason: { type: 'string' },\n  },\n};\n\nreturn $input.all().map((item) => {\n  const lead = item.json;\n  const request_body = {\n    model: config.openai_model,\n    messages: [\n      { role: 'system', content: system },\n      {\n        role: 'user',\n        content: JSON.stringify({\n          name: lead.name,\n          company: lead.company,\n          message: lead.message,\n          budget: lead.budget,\n          timeline: lead.timeline,\n          source: lead.source,\n          has_contact: lead.has_contact,\n        }),\n      },\n    ],\n    response_format: { type: 'json_schema', json_schema: { name: 'lead_score', strict: true, schema } },\n  };\n  if (config.reasoning_effort) request_body.reasoning_effort = config.reasoning_effort;\n  return { json: { lead, request_body } };\n});\n"
+      },
+      "id": "47f62aaa-8faa-4fd8-a8ba-3a8539820560",
+      "name": "Build scoring request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request_body) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "e0d29229-cf6c-4dd7-a9b9-b0f72606f200",
+      "name": "Score lead with AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reads the AI answer and adds score, label and reason to the lead.\n// If the AI call failed the lead is still saved with the label \"review\" so nothing is lost.\nconst config = $('Config').first().json;\nconst threshold = Number(config.hot_threshold) || 70;\nconst warm = Number(config.warm_threshold) || 40;\nconst built = $('Build scoring request').all();\n\nconst readError = (res) => {\n  if (!res?.error) return '';\n  if (typeof res.error === 'string') return res.error;\n  return res.error.message || res.error.description || JSON.stringify(res.error);\n};\n\nreturn $input.all().map((item, index) => {\n  const lead = built[index]?.json.lead ?? {};\n  const res = item.json ?? {};\n  let answer = null;\n  let problem = '';\n  try {\n    const message = res.choices?.[0]?.message;\n    if (message?.refusal) {\n      problem = `AI refused: ${message.refusal}`;\n    } else if (typeof message?.content === 'string' && message.content.trim()) {\n      const match = message.content.match(/\\{[\\s\\S]*\\}/);\n      answer = JSON.parse(match ? match[0] : message.content);\n    } else {\n      problem = readError(res) || 'empty AI answer';\n    }\n  } catch (error) {\n    problem = `could not read the AI answer: ${error.message}`;\n  }\n\n  let score = Number(answer?.score);\n  score = Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : null;\n  const label = score === null ? 'review' : score >= threshold ? 'hot' : score >= warm ? 'warm' : 'cold';\n  const reason = answer?.reason ? String(answer.reason).slice(0, 500) : `AI scoring failed: ${problem}`;\n\n  return {\n    json: {\n      received_at: lead.received_at,\n      name: lead.name,\n      email: lead.email,\n      company: lead.company,\n      phone: lead.phone,\n      source: lead.source,\n      message: lead.message,\n      score,\n      label,\n      reason,\n    },\n  };\n});\n"
+      },
+      "id": "e3d6433e-7584-44e7-a0a5-1d47a7c3d23f",
+      "name": "Parse AI score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.sheet_url }}",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.sheet_tab }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "1428b908-2551-4036-abb1-083c2bd5dc65",
+      "name": "Save to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1340,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d969d8d4-26d0-4eab-a816-542c8f078b95",
+              "leftValue": "={{ $json.label }}",
+              "rightValue": "hot",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "4898d602-09ae-4df8-aae5-a349bab1583c",
+      "name": "Is it hot?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Config').first().json.alert_email }}",
+        "subject": "=Hot lead: {{ $json.name || $json.email }} scored {{ $json.score }}",
+        "emailType": "text",
+        "message": "=A hot lead just came in.\n\nName: {{ $json.name }}\nEmail: {{ $json.email }}\nPhone: {{ $json.phone }}\nCompany: {{ $json.company }}\nSource: {{ $json.source }}\n\nScore: {{ $json.score }} ({{ $json.label }})\nWhy: {{ $json.reason }}\n\nTheir message:\n{{ $json.message }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "92ecaa4d-c878-4ca9-a2c2-ce28aa57a903",
+      "name": "Alert me about hot lead",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1580,
+        100
+      ],
+      "webhookId": "f3a140bb-3d7e-44a5-aa2c-94b6ddda99b8"
+    }
+  ],
+  "connections": {
+    "New lead": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize lead": {
+      "main": [
+        [
+          {
+            "node": "Build scoring request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build scoring request": {
+      "main": [
+        [
+          {
+            "node": "Score lead with AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score lead with AI": {
+      "main": [
+        [
+          {
+            "node": "Parse AI score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI score": {
+      "main": [
+        [
+          {
+            "node": "Save to Google Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is it hot?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it hot?": {
+      "main": [
+        [
+          {
+            "node": "Alert me about hot lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "id": "aiLeadScoring001",
+  "tags": []
+}

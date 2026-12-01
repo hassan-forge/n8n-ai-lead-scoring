@@ -1,0 +1,676 @@
+{
+  "name": "AI lead follow up: score, save, alert, follow up and remind",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Setup in 5 minutes\n1. Open **Config** and fill in your business, your hot lead rules, the alert email and the Google Sheet link.\n2. Add your OpenAI credential to **Score lead with AI**.\n3. Connect Google Sheets and Gmail. The sheet needs a header row: received_at, name, email, company, phone, source, message, score, label, reason.\n4. Publish the workflow and send your form to the production webhook URL of **New lead**.\n\nLeads that the AI could not score are saved with the label **review**, so nothing is lost.\n\nFollow up: fill **booking_link**, **sender_name** and **reminder_after_days** in Config.",
+        "height": 340,
+        "width": 520,
+        "color": 4
+      },
+      "id": "c36d97be-a543-4ea1-a657-aac1e2819646",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "66b616eb-e749-4ee9-a085-0d9b8942e13b",
+      "name": "New lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "2664190c-2844-4b2f-aa71-13468a25e549"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0fbac50d-8647-4c4e-a534-b12cf0e7b540",
+              "name": "business_name",
+              "value": "Your company",
+              "type": "string"
+            },
+            {
+              "id": "381acc57-2249-4897-ae6e-584dba282c56",
+              "name": "business_description",
+              "value": "What you sell and who your best customers are. Example: AI chatbots for dental clinics in the US.",
+              "type": "string"
+            },
+            {
+              "id": "7ff1024b-a7e0-418f-a687-4745488af5e6",
+              "name": "hot_lead_rules",
+              "value": "Clear need for what we sell, a budget or approval, wants to start within 30 days, is the owner or decision maker.",
+              "type": "string"
+            },
+            {
+              "id": "c14a23d4-faeb-48b6-a9e6-5fa908b285a4",
+              "name": "hot_threshold",
+              "value": 70,
+              "type": "number"
+            },
+            {
+              "id": "b9e4c197-8ae7-4bd8-a0da-b15fa63816a1",
+              "name": "warm_threshold",
+              "value": 40,
+              "type": "number"
+            },
+            {
+              "id": "157d53e7-4d38-407d-a47d-a1832b24472f",
+              "name": "alert_email",
+              "value": "you@yourcompany.com",
+              "type": "string"
+            },
+            {
+              "id": "b7d49774-46ee-4af5-affc-6ebe55ffd4af",
+              "name": "sheet_url",
+              "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit",
+              "type": "string"
+            },
+            {
+              "id": "4d2e59de-57dc-4254-a024-5e0cbfd987a8",
+              "name": "sheet_tab",
+              "value": "Leads",
+              "type": "string"
+            },
+            {
+              "id": "a580a9e6-2b9c-4720-af50-bbbb5a3dd314",
+              "name": "openai_model",
+              "value": "gpt-6-luna",
+              "type": "string"
+            },
+            {
+              "id": "7ec0a7fe-7db3-45ae-af86-53d78794987e",
+              "name": "reasoning_effort",
+              "value": "low",
+              "type": "string"
+            },
+            {
+              "id": "26c95aa4-5dc9-45cf-abce-3d8f3408af5d",
+              "name": "booking_link",
+              "value": "https://cal.com/your-name/15min",
+              "type": "string"
+            },
+            {
+              "id": "79ac4714-b6eb-4797-ac12-491333d8b63e",
+              "name": "sender_name",
+              "value": "Your name",
+              "type": "string"
+            },
+            {
+              "id": "32da3492-c035-45b2-acd6-bc9b47f968a4",
+              "name": "reminder_after_days",
+              "value": 2,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "639cec28-aa9f-40ed-a152-4f5843b5a755",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns whatever the form sent into one clean lead with the same fields every time.\n// Works with JSON bodies and common form plugins (Webflow, WordPress, Typeform webhooks).\nconst pick = (obj, keys) => {\n  for (const key of keys) {\n    const value = obj?.[key];\n    if (value !== undefined && value !== null && String(value).trim() !== '') {\n      return String(value).trim();\n    }\n  }\n  return '';\n};\n\nreturn $input.all().map((item) => {\n  const body = item.json.body && typeof item.json.body === 'object' ? item.json.body : item.json;\n  const lead = {\n    received_at: new Date().toISOString(),\n    name: pick(body, ['name', 'full_name', 'fullName', 'your-name', 'first_name']),\n    email: pick(body, ['email', 'email_address', 'your-email']).toLowerCase(),\n    company: pick(body, ['company', 'company_name', 'organization', 'business']),\n    phone: pick(body, ['phone', 'phone_number', 'tel', 'mobile']),\n    message: pick(body, ['message', 'details', 'notes', 'comments', 'your-message']).slice(0, 4000),\n    budget: pick(body, ['budget']),\n    timeline: pick(body, ['timeline', 'start_date', 'when']),\n    source: pick(body, ['source', 'utm_source', 'form_name']) || 'website form',\n  };\n  lead.has_contact = Boolean(lead.email || lead.phone);\n  return { json: lead };\n});\n"
+      },
+      "id": "515c93e0-64f8-41cd-a018-07ff90ef4108",
+      "name": "Normalize lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds the OpenAI request that scores the lead. Edit your rules in the Config node, not here.\nconst config = $('Config').first().json;\nconst threshold = Number(config.hot_threshold) || 70;\nconst warm = Number(config.warm_threshold) || 40;\n\nconst system = [\n  `You score inbound sales leads for ${config.business_name}.`,\n  `What the business sells and who it serves: ${config.business_description}`,\n  `A lead is hot when it matches these rules: ${config.hot_lead_rules}`,\n  `Give a score from 0 to 100. ${threshold} or more means hot. ${warm} to ${threshold - 1} means warm. Under ${warm} means cold.`,\n  'Use only facts written in the lead. Do not guess a budget or timeline that is not there.',\n  'Spam, job seekers, sales pitches and empty messages score under 15.',\n  'The reason is one short sentence a sales person can act on.',\n].join('\\n');\n\nconst schema = {\n  type: 'object',\n  additionalProperties: false,\n  required: ['score', 'label', 'reason'],\n  properties: {\n    score: { type: 'integer' },\n    label: { type: 'string', enum: ['hot', 'warm', 'cold'] },\n    reason: { type: 'string' },\n  },\n};\n\nreturn $input.all().map((item) => {\n  const lead = item.json;\n  const request_body = {\n    model: config.openai_model,\n    messages: [\n      { role: 'system', content: system },\n      {\n        role: 'user',\n        content: JSON.stringify({\n          name: lead.name,\n          company: lead.company,\n          message: lead.message,\n          budget: lead.budget,\n          timeline: lead.timeline,\n          source: lead.source,\n          has_contact: lead.has_contact,\n        }),\n      },\n    ],\n    response_format: { type: 'json_schema', json_schema: { name: 'lead_score', strict: true, schema } },\n  };\n  if (config.reasoning_effort) request_body.reasoning_effort = config.reasoning_effort;\n  return { json: { lead, request_body } };\n});\n"
+      },
+      "id": "e82c27a3-a6e0-463b-aec8-6149387471fb",
+      "name": "Build scoring request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request_body) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "493fb434-3674-4302-a642-a8d56b04ca97",
+      "name": "Score lead with AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reads the AI answer and adds score, label and reason to the lead.\n// If the AI call failed the lead is still saved with the label \"review\" so nothing is lost.\nconst config = $('Config').first().json;\nconst threshold = Number(config.hot_threshold) || 70;\nconst warm = Number(config.warm_threshold) || 40;\nconst built = $('Build scoring request').all();\n\nconst readError = (res) => {\n  if (!res?.error) return '';\n  if (typeof res.error === 'string') return res.error;\n  return res.error.message || res.error.description || JSON.stringify(res.error);\n};\n\nreturn $input.all().map((item, index) => {\n  const lead = built[index]?.json.lead ?? {};\n  const res = item.json ?? {};\n  let answer = null;\n  let problem = '';\n  try {\n    const message = res.choices?.[0]?.message;\n    if (message?.refusal) {\n      problem = `AI refused: ${message.refusal}`;\n    } else if (typeof message?.content === 'string' && message.content.trim()) {\n      const match = message.content.match(/\\{[\\s\\S]*\\}/);\n      answer = JSON.parse(match ? match[0] : message.content);\n    } else {\n      problem = readError(res) || 'empty AI answer';\n    }\n  } catch (error) {\n    problem = `could not read the AI answer: ${error.message}`;\n  }\n\n  let score = Number(answer?.score);\n  score = Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : null;\n  const label = score === null ? 'review' : score >= threshold ? 'hot' : score >= warm ? 'warm' : 'cold';\n  const reason = answer?.reason ? String(answer.reason).slice(0, 500) : `AI scoring failed: ${problem}`;\n\n  return {\n    json: {\n      received_at: lead.received_at,\n      name: lead.name,\n      email: lead.email,\n      company: lead.company,\n      phone: lead.phone,\n      source: lead.source,\n      message: lead.message,\n      score,\n      label,\n      reason,\n    },\n  };\n});\n"
+      },
+      "id": "5bae044b-32a2-44ef-aa81-68a3a2188ce2",
+      "name": "Parse AI score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.sheet_url }}",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.sheet_tab }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "67c9c886-6bc5-4438-a927-bc2e319b4229",
+      "name": "Save to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1340,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f55c3664-54a0-425e-a537-f8e5f34b4c20",
+              "leftValue": "={{ $json.label }}",
+              "rightValue": "hot",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "3584673d-f18c-4487-a4d1-9e89b448cdaa",
+      "name": "Is it hot?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Config').first().json.alert_email }}",
+        "subject": "=Hot lead: {{ $json.name || $json.email }} scored {{ $json.score }}",
+        "emailType": "text",
+        "message": "=A hot lead just came in.\n\nName: {{ $json.name }}\nEmail: {{ $json.email }}\nPhone: {{ $json.phone }}\nCompany: {{ $json.company }}\nSource: {{ $json.source }}\n\nScore: {{ $json.score }} ({{ $json.label }})\nWhy: {{ $json.reason }}\n\nTheir message:\n{{ $json.message }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b88b66cb-7129-44cd-a98c-05db889e7860",
+      "name": "Alert me about hot lead",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1580,
+        -20
+      ],
+      "webhookId": "7cabc0df-b615-4a63-acb0-0e8f133a5161"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b2130f01-a692-4937-abc8-c694a7648cac",
+              "leftValue": "={{ ['hot', 'warm'].includes($json.label) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "0903f246-0813-48da-a4fd-b2be709525a6",
+              "leftValue": "={{ $json.email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "8de14d8f-c9a1-4876-ae89-6941617863af",
+      "name": "Follow up?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds the OpenAI request that writes a short, personal first reply to the lead.\nconst config = $('Config').first().json;\n\nconst system = [\n  `You write the first email reply to a new lead for ${config.business_name}.`,\n  `What the business sells: ${config.business_description}`,\n  'Write like a helpful person, not a marketer. Plain text. No emojis.',\n  'Answer what the lead asked in one or two sentences, using only facts from the lead and the business description.',\n  `Invite them to book a short call here: ${config.booking_link}`,\n  `Sign off with: ${config.sender_name}`,\n  'Keep the body under 120 words. The subject is under 8 words and mentions what they asked about.',\n].join('\\n');\n\nconst schema = {\n  type: 'object',\n  additionalProperties: false,\n  required: ['subject', 'body'],\n  properties: { subject: { type: 'string' }, body: { type: 'string' } },\n};\n\nreturn $input.all().map((item) => {\n  const lead = item.json;\n  const request_body = {\n    model: config.openai_model,\n    messages: [\n      { role: 'system', content: system },\n      { role: 'user', content: JSON.stringify({ name: lead.name, company: lead.company, message: lead.message }) },\n    ],\n    response_format: { type: 'json_schema', json_schema: { name: 'follow_up_email', strict: true, schema } },\n  };\n  if (config.reasoning_effort) request_body.reasoning_effort = config.reasoning_effort;\n  return { json: { lead, request_body } };\n});\n"
+      },
+      "id": "33e37cbf-be0d-45b1-a673-916c79077154",
+      "name": "Build follow up request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request_body) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "6b538408-ebab-4808-aaf5-d449a3da5369",
+      "name": "Write follow up with AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1800,
+        200
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reads the AI email. If the AI call failed it falls back to a short safe template.\nconst config = $('Config').first().json;\nconst built = $('Build follow up request').all();\n\nreturn $input.all().map((item, index) => {\n  const lead = built[index]?.json.lead ?? {};\n  const firstName = (lead.name || '').split(' ')[0] || 'there';\n  let email = null;\n  try {\n    const content = item.json?.choices?.[0]?.message?.content;\n    const match = typeof content === 'string' ? content.match(/\\{[\\s\\S]*\\}/) : null;\n    email = match ? JSON.parse(match[0]) : null;\n  } catch (error) {\n    email = null;\n  }\n  const fallback = {\n    subject: 'Thanks for reaching out',\n    body: `Hi ${firstName},\\n\\nThanks for your message. I would love to hear more about what you need. You can book a short call here: ${config.booking_link}\\n\\n${config.sender_name}`,\n  };\n  const ok = email && typeof email.subject === 'string' && typeof email.body === 'string' && email.body.trim();\n  return {\n    json: {\n      ...lead,\n      follow_up_subject: ok ? email.subject.trim() : fallback.subject,\n      follow_up_body: ok ? email.body.trim() : fallback.body,\n      follow_up_written_by: ok ? 'ai' : 'template',\n    },\n  };\n});\n"
+      },
+      "id": "83307fcf-490b-45ce-a7ec-ebeff72ca7bb",
+      "name": "Parse follow up",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2020,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "={{ $json.follow_up_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.follow_up_body }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "={{ $('Config').first().json.sender_name }}"
+        }
+      },
+      "id": "ebb15616-d55b-439b-aa71-c020dbc53724",
+      "name": "Send follow up email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2240,
+        200
+      ],
+      "webhookId": "f1734167-b237-485c-a334-efbc0c7927ae"
+    },
+    {
+      "parameters": {
+        "amount": "={{ $('Config').first().json.reminder_after_days }}",
+        "unit": "days"
+      },
+      "id": "07312948-8f3e-417d-a63b-7ae56fc97f33",
+      "name": "Wait before reminder",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2460,
+        200
+      ],
+      "webhookId": "5d048a95-8d0d-4b73-a138-4046478f6de4"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 1,
+        "filters": {
+          "q": "=from:{{ $('Parse follow up').item.json.email }} newer_than:{{ Number($('Config').first().json.reminder_after_days) + 1 }}d"
+        }
+      },
+      "id": "d54bb40c-870a-4890-a6ff-2280842bf6f6",
+      "name": "Check for a reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2680,
+        200
+      ],
+      "alwaysOutputData": true,
+      "webhookId": "0e4d626d-9c8a-4b1c-a699-5cdf8510f5e6"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8ccd56eb-c255-4ec4-a4c5-906998edbbeb",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "e40d84d6-4c75-4812-ad43-df32679042a2",
+      "name": "No reply yet?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2900,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $('Send follow up email').item.json.id }}",
+        "emailType": "text",
+        "message": "=Hi {{ ($('Parse follow up').item.json.name || 'there').split(' ')[0] }},\n\nJust checking that my note above reached you. If now is not a good time, no problem at all.\nYou can pick a time that suits you here: {{ $('Config').first().json.booking_link }}\n\n{{ $('Config').first().json.sender_name }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e3e3464f-6e37-4337-ad5b-66251526b72d",
+      "name": "Send reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3120,
+        180
+      ],
+      "webhookId": "6f9968d2-9d1a-4a7e-a6fd-ba9293f8dc5a"
+    }
+  ],
+  "connections": {
+    "New lead": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize lead": {
+      "main": [
+        [
+          {
+            "node": "Build scoring request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build scoring request": {
+      "main": [
+        [
+          {
+            "node": "Score lead with AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score lead with AI": {
+      "main": [
+        [
+          {
+            "node": "Parse AI score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI score": {
+      "main": [
+        [
+          {
+            "node": "Save to Google Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is it hot?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Follow up?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it hot?": {
+      "main": [
+        [
+          {
+            "node": "Alert me about hot lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Follow up?": {
+      "main": [
+        [
+          {
+            "node": "Build follow up request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build follow up request": {
+      "main": [
+        [
+          {
+            "node": "Write follow up with AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write follow up with AI": {
+      "main": [
+        [
+          {
+            "node": "Parse follow up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse follow up": {
+      "main": [
+        [
+          {
+            "node": "Send follow up email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send follow up email": {
+      "main": [
+        [
+          {
+            "node": "Wait before reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait before reminder": {
+      "main": [
+        [
+          {
+            "node": "Check for a reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check for a reply": {
+      "main": [
+        [
+          {
+            "node": "No reply yet?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No reply yet?": {
+      "main": [
+        [
+          {
+            "node": "Send reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "id": "aiLeadFollowUp02",
+  "tags": []
+}
