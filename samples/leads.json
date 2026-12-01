@@ -1,0 +1,57 @@
+[
+  {
+    "name": "Sarah Mitchell",
+    "email": "sarah@brightline-dental.example.com",
+    "company": "Brightline Dental",
+    "phone": "+1 555 0101",
+    "message": "We want an assistant that answers patient questions and books appointments. I own the practice, the budget is about $3,000 and we want to start this month.",
+    "budget": "$3,000",
+    "timeline": "this month",
+    "source": "website form",
+    "expected_label": "hot"
+  },
+  {
+    "name": "Daniel Reed",
+    "email": "daniel.reed@northwind.example.com",
+    "company": "Northwind Logistics",
+    "phone": "",
+    "message": "Looking into automating our quote requests. No budget yet, maybe next quarter. Can you send some information?",
+    "budget": "",
+    "timeline": "next quarter",
+    "source": "website form",
+    "expected_label": "warm"
+  },
+  {
+    "name": "Priya Nair",
+    "email": "priya@asterrealty.example.com",
+    "company": "Aster Realty",
+    "phone": "+1 555 0144",
+    "message": "Our agents get about 40 new leads a day in HubSpot and follow up too late. Budget is approved. Can you start next week?",
+    "budget": "approved",
+    "timeline": "next week",
+    "source": "Facebook lead ad",
+    "expected_label": "hot"
+  },
+  {
+    "name": "Alex",
+    "email": "alex.student@example.com",
+    "company": "",
+    "phone": "",
+    "message": "Hi, do you offer free internships?",
+    "budget": "",
+    "timeline": "",
+    "source": "website form",
+    "expected_label": "cold"
+  },
+  {
+    "name": "SEO Team",
+    "email": "rank1@seo-offers.example.com",
+    "company": "",
+    "phone": "",
+    "message": "We can rank your website #1 on Google. Reply now for a free audit!!!",
+    "budget": "",
+    "timeline": "",
+    "source": "website form",
+    "expected_label": "cold"
+  }
+]
